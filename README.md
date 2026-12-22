@@ -2,7 +2,7 @@
 
 Can a learned model keep cloth motion plausible after hundreds of steps on its own? This project will compare a fixed-mesh MLP and a message-passing GNN against an Extended Position-Based Dynamics (XPBD) cloth simulator.
 
-**Status** | Phase 1.1 complete. Configuration and particle buffers are tested. Start with the [Phase 1 implementation plan](plan/phase-01-xpbd.md). The solver, datasets, weights and benchmarks are still to come.
+**Status** | Phase 1.2 complete. The pinned rest mesh and constraint graph are tested. See the [engineering notebook](engineering_notebook/README.md). Start with the [Phase 1 implementation plan](plan/phase-01-xpbd.md). The solver, datasets, weights and benchmarks are still to come.
 
 ## Experiment
 
@@ -47,7 +47,15 @@ python -m venv "$HOME\.venvs\neural-cloth-physics"
 & $python -m pytest -q
 ~~~
 
-The [baseline](configs/phase01.toml) uses SI units. Each frame contains four physics updates at 1/240 second each. ParticleState.allocate reserves zeroed buffers. Phase 1.2 will supply the grid coordinates and pin two corners.
+The [baseline](configs/phase01.toml) uses SI units. Each frame contains four physics updates at 1/240 second each. The mesh initializer returns the rest surface and a separate particle state with two pinned corners.
+
+~~~python
+from neural_cloth.physics.config import SimulationConfig
+from neural_cloth.physics.mesh import initialize_cloth
+
+mesh, state = initialize_cloth(SimulationConfig.load('configs/phase01.toml'))
+print(mesh.triangles.shape, mesh.pins)  # (512, 3) [ 0 16]
+~~~
 
 ## GitHub savepoints
 
