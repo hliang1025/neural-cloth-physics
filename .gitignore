@@ -20,3 +20,5 @@ outputs/creative/raw/
 *.synctex.gz
 *.bbl
 *.blg
+outputs/intermediate/
+scratch/

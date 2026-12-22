@@ -2,7 +2,7 @@
 
 Can a learned model keep cloth motion plausible after hundreds of steps on its own? This project will compare a fixed-mesh MLP and a message-passing GNN against an Extended Position-Based Dynamics (XPBD) cloth simulator.
 
-**Status** | Project scaffold. Start with the [Phase 1 implementation plan](plan/phase-01-xpbd.md). The solver, datasets, weights and benchmarks are still to come.
+**Status** | Phase 1.1 complete. Configuration and particle buffers are tested. Start with the [Phase 1 implementation plan](plan/phase-01-xpbd.md). The solver, datasets, weights and benchmarks are still to come.
 
 ## Experiment
 
@@ -38,12 +38,17 @@ Can a learned model keep cloth motion plausible after hundreds of steps on its o
 
 ## Local setup
 
-Use Python 3.11 or newer. From the repository root in PowerShell, these optional commands keep the environment and pip cache on the project drive.
+Use Python 3.11 or newer. From the repository root in PowerShell, run the first three commands once. The editable install loads code directly from src/.
 
 ~~~powershell
-$env:PIP_CACHE_DIR = Join-Path $PWD '.cache/pip'
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e '.[dev]'
+$python = "$HOME\.venvs\neural-cloth-physics\Scripts\python.exe"
+python -m venv "$HOME\.venvs\neural-cloth-physics"
+& $python -m pip install -e '.[dev]'
+& $python -m pytest -q
 ~~~
 
-The initial package targets NumPy and pytest. PyTorch will be added with the learning pipeline. Keep raw runs and large media local. Commit configurations, small summary tables, figure sources and instructions for reproducing published results.
+The [baseline](configs/phase01.toml) uses SI units. Each frame contains four physics updates at 1/240 second each. ParticleState.allocate reserves zeroed buffers. Phase 1.2 will supply the grid coordinates and pin two corners.
+
+## GitHub savepoints
+
+Use a tested commit on main as the savepoint for each completed subphase. Keep source, tests, configurations and selected final results. Remove obsolete temporary files from each savepoint before pushing. Keep disposable runs, scratch exports and intermediate checkpoints out of Git. Preserve inputs needed to reproduce retained results.

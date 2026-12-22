@@ -1,0 +1,15 @@
+# SI units. Y points up.
+grid_size = 17
+side_length = 1.0
+height = 0.7
+total_mass = 0.2
+gravity_y = -9.81
+floor_y = 0.0
+damping = 0.5
+fps = 60
+frames = 300
+substeps = 4
+iterations = 8
+stretch_compliance = 1e-6
+shear_compliance = 1e-5
+bend_compliance = 1e-3
