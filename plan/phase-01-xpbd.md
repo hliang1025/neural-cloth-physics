@@ -12,6 +12,7 @@ Record 300 frames of motion at 60 Hz plus the initial state. Start with four sub
 
 - [x] **Mesh** - Build row-major positions, triangle indices, inverse masses and unique undirected edges. Use nearest grid neighbors for stretch, both cell diagonals for shear and two-hop axial distances for approximate bending. This proxy penalizes folding through chord shortening and does not measure dihedral angles.
 - [x] **Predictor** - Advance free particles with gravity, external force, exponential damping and semi-implicit Euler. Keep pins stationary.
+- [x] **Phase 1.3b viewer** - Inspect unconstrained motion with camera controls, live parameters and geometry overlays.
 - [ ] **Solver** - Save positions before prediction. Reset one multiplier per constraint at the start of each substep and retain it across sweeps. For distance residual C = length - rest length use the update below. Skip degenerate directions safely and keep pin inverse masses zero.
 
       alpha = compliance / h**2

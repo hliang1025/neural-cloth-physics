@@ -1,0 +1,232 @@
+"""Desktop inspector for the unconstrained predictor."""
+
+from dataclasses import replace
+from math import cos, sin, floor, log10
+from time import perf_counter
+import tkinter as tk
+
+import numpy as np
+
+from neural_cloth.physics.integrator import predict_substep
+from neural_cloth.physics.mesh import initialize_cloth
+
+
+BG, PANEL, TEXT, MUTED = "#101822", "#192634", "#eff6fa", "#acc0d2"
+MINT, GOLD = "#6ae5c1", "#ffc26a"
+
+
+def project(points, width, height, yaw, pitch, zoom, pan):
+    """Rotate into an orthographic camera, then fit the projected bounds."""
+    basis = np.array([[cos(yaw), 0, -sin(yaw)],
+                      [sin(yaw)*sin(pitch), -cos(pitch), cos(yaw)*sin(pitch)],
+                      [sin(yaw)*cos(pitch), sin(pitch), cos(yaw)*cos(pitch)]])
+    view = points @ basis.T
+    xy = view[:, :2]
+    scale = zoom * min(np.maximum([width-100, height-110], 1) /
+                       np.maximum(np.ptp(xy, axis=0), 1e-9))
+    xy -= (xy.min(axis=0) + xy.max(axis=0)) / 2
+    xy *= scale
+    xy += np.array([width/2, height/2]) + pan
+    return xy, view[:, 2], scale
+
+
+class Playback:
+    def __init__(self, config):
+        self.config = config
+        self.reset()
+
+    def reset(self):
+        self.mesh, self.state = initialize_cloth(self.config)
+        self.frame = 0
+        self.running = False
+
+    def advance(self):
+        if self.frame < self.config.frames:
+            for _ in range(self.config.substeps):
+                predict_substep(self.state, self.config)
+            self.frame += 1
+        if self.frame >= self.config.frames:
+            self.running = False
+
+
+class Viewer:
+    def __init__(self, root, config):
+        self.root = root
+        self.sim = Playback(config)
+        root.title("Neural Cloth Physics  |  Motion inspector")
+        root.geometry("1080x720")
+        root.minsize(990, 660)
+        root.configure(bg=BG)
+        root.option_add("*Font", "{Segoe UI} 10")
+        side = tk.Frame(root, bg=PANEL, padx=18, pady=12)
+        side.pack(side="right", fill="y")
+        bar = tk.Frame(root, bg=BG, padx=18, pady=12)
+        bar.pack(side="bottom", fill="x")
+        self.canvas = tk.Canvas(root, bg=BG, highlightthickness=0)
+        self.canvas.pack(fill="both", expand=True)
+        self.yaw, self.pitch, self.zoom, self.pan = -.42, .58, 1., np.zeros(2)
+        self.fps = 0.
+        self.clock = perf_counter()
+
+        def label(text, color=MUTED, size=10):
+            item = tk.Label(side, text=text, fg=color, bg=PANEL,
+                            font=("Segoe UI", size, "bold"), justify="left")
+            item.pack(anchor="w", pady=(6, 2))
+            return item
+
+        def button(parent, text, command, primary=False):
+            item = tk.Button(parent, text=text, command=command, relief="flat",
+                             bg=MINT if primary else "#2c4054", fg=BG if primary else TEXT,
+                             activebackground=GOLD, padx=12, pady=5, cursor="hand2")
+            item.pack(side="left", padx=(0, 7))
+            return item
+
+        label("PHASE  1.3b     /     FREE FALL", MINT)
+        label("Motion inspector", TEXT, 16)
+        label("Forces", TEXT, 12)
+        self.sliders = {}
+        for name, title, low, high, step in [
+                ("gravity_y", "Gravity Y  (m/s²)", -20, 10, .01),
+                ("damping", "Damping  (1/s)", 0, 5, .01),
+                ("substeps", "Substeps per frame", 1, 16, 1)]:
+            slider = tk.Scale(side, label=title, from_=low, to=high, resolution=step,
+                              orient="horizontal", length=234, bg=PANEL, fg=TEXT,
+                              troughcolor=BG, activebackground=MINT, highlightthickness=0,
+                              sliderrelief="flat", sliderlength=14, width=10)
+            slider.set(getattr(config, name))
+            slider.pack(fill="x")
+            self.sliders[name] = slider
+
+        label("Display only", TEXT, 12)
+        self.layers = {}
+        for key, title, color in [
+                ("particles", "Particles", TEXT), ("stretch", "Wireframe / stretch", MINT),
+                ("shear", "Shear diagonals", "#cda7ff"), ("bend", "Bend links", "#ff9c86"),
+                ("surface", "Shaded surface", "#81bfff"), ("velocity", "Velocity (0.1 s)", GOLD)]:
+            var = tk.BooleanVar(value=key in ("particles", "stretch"))
+            self.layers[key] = var
+            tk.Checkbutton(side, text=title, variable=var, command=self.draw,
+                           bg=PANEL, fg=color, activebackground=PANEL, activeforeground=TEXT,
+                           selectcolor=BG, highlightthickness=0).pack(anchor="w")
+        label("Gold dots = stationary pins", GOLD)
+        label("No constraint forces or floor.\nCamera fits all particles.", MUTED)
+        self.stats = label("", TEXT)
+        self.play = button(bar, "Play", self.toggle, True)
+        button(bar, "Step", self.step)
+        button(bar, "Reset", self.reset)
+        button(bar, "Fit view", self.fit)
+        self.slow = tk.BooleanVar(value=True)
+        tk.Checkbutton(bar, text="0.25x", variable=self.slow, bg=BG, fg=TEXT,
+                       selectcolor=PANEL, activebackground=BG, activeforeground=TEXT,
+                       highlightthickness=0).pack(side="left")
+        self.time = tk.Label(bar, bg=BG, fg=TEXT)
+        self.time.pack(side="right")
+        c = self.canvas
+        c.bind("<Configure>", self.draw)
+        for number in (1, 3):
+            c.bind(f"<ButtonPress-{number}>", self.start_drag)
+        c.bind("<B1-Motion>", self.orbit)
+        c.bind("<B3-Motion>", self.move)
+        c.bind("<MouseWheel>", self.wheel)
+        root.bind("<Return>", lambda e: self.step())
+        root.bind("r", lambda e: self.reset())
+        self.draw()
+        self.tick()
+
+    def start_drag(self, e):
+        self.origin = np.array([e.x, e.y])
+
+    def orbit(self, e):
+        dx, dy = [e.x, e.y] - self.origin
+        self.start_drag(e)
+        self.yaw += dx * .008
+        self.pitch = np.clip(self.pitch + dy * .008, -1.55, 1.55)
+        self.draw()
+
+    def move(self, e):
+        self.pan += [e.x, e.y] - self.origin
+        self.start_drag(e)
+        self.draw()
+
+    def wheel(self, e):
+        self.zoom = np.clip(self.zoom * 1.12**np.sign(e.delta), .15, 10)
+        self.draw()
+
+    def fit(self):
+        self.yaw, self.pitch, self.zoom, self.pan = -.42, .58, 1., np.zeros(2)
+        self.draw()
+
+    def toggle(self):
+        if self.sim.frame == self.sim.config.frames:
+            self.sim.reset()
+        self.sim.running = not self.sim.running
+        self.clock = None
+        self.draw()
+
+    def reset(self):
+        self.sim.reset()
+        self.draw()
+
+    def step(self):
+        self.sim.running = False
+        self.advance()
+        self.draw()
+
+    def advance(self):
+        self.sim.config = replace(self.sim.config, **{k: v.get() for k, v in self.sliders.items()})
+        self.sim.advance()
+
+    def tick(self):
+        start = perf_counter()
+        if self.sim.running:
+            self.fps = 0 if self.clock is None else 1 / max(start - self.clock, 1e-6)
+            self.clock = start
+            self.advance()
+            self.draw()
+        delay = (4 if self.slow.get() and self.sim.running else 1) / self.sim.config.fps - (perf_counter() - start)
+        self.root.after(max(1, round(1000 * delay)), self.tick)
+
+    def draw(self, event=None):
+        c, sim = self.canvas, self.sim
+        w, h = c.winfo_width(), c.winfo_height()
+        c.delete("all")
+        p, mesh = sim.state.positions, sim.mesh
+        xy, depth, scale = project(p, w, h, self.yaw, self.pitch, self.zoom, self.pan)
+        if self.layers["surface"].get():
+            faces = mesh.triangles
+            a, b, d = p[faces].transpose(1, 0, 2)
+            normals = np.cross(b-a, d-a)
+            light = abs(normals @ [.3, .85, .4]) / np.maximum(np.linalg.norm(normals, axis=1), 1e-12)
+            for k in np.argsort(depth[faces].mean(axis=1)):
+                color = "#2255%02x" % int(90 + 135*light[k])
+                c.create_polygon(*xy[faces[k]].ravel(), fill=color, outline=color)
+        for name, color in [("stretch", "#438e87"), ("shear", "#b992ef"), ("bend", "#ff9c86")]:
+            if self.layers[name].get():
+                for line in xy[getattr(mesh, name).pairs]:
+                    c.create_line(*line.ravel(), fill=color)
+        if self.layers["velocity"].get():
+            # The current force controls yield identical velocities on free points.
+            for i in range(0, len(p), 4):
+                x, y = xy[i]
+                dy = -.1 * sim.state.velocities[i, 1] * scale * cos(self.pitch)
+                if abs(dy) > 1:
+                    c.create_line(x, y, x, y+dy, fill=GOLD, arrow="last")
+        if self.layers["particles"].get():
+            for x, y in xy:
+                c.create_oval(x-2, y-2, x+2, y+2, fill=MINT, outline="")
+        for x, y in xy[mesh.pins]:
+            c.create_oval(x-6, y-6, x+6, y+6, fill=GOLD, outline=BG)
+        c.create_text(18, 18, anchor="nw", fill=TEXT,
+                      text=f"{len(p)} particles    /    {len(mesh.triangles)} faces    /    {len(mesh.pins)} pins")
+        c.create_text(18, h-18, anchor="sw", fill=MUTED,
+                      text="Drag to orbit     Right-drag to pan     Scroll to zoom")
+        # A world-space ruler makes automatic zoom changes visible.
+        unit = 10.0 ** floor(log10(100 / scale))
+        size = max(m * unit for m in (1, 2, 5) if m * unit * scale <= 100.001)
+        c.create_line(w-22-size*scale, 34, w-22, 34, fill=MUTED, width=2)
+        c.create_text(w-22, 20, anchor="e", fill=MUTED, text=f"{size:g} m")
+        self.play.config(text="Pause" if sim.running else "Replay" if sim.frame == sim.config.frames else "Play")
+        self.time.config(text=f"Frame {sim.frame} / {sim.config.frames}     {sim.frame/sim.config.fps:.3f} s")
+        fps = f"{self.fps:.0f} FPS" if sim.running else "Paused"
+        i = len(p)//2
+        self.stats.config(text=f"Center Y     {p[i,1]:.3f} m\nSpeed        {np.linalg.norm(sim.state.velocities[i]):.3f} m/s\n{fps}")
