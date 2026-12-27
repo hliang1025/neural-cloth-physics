@@ -6,7 +6,11 @@
 
 ## Camera and layers
 
-Rotate the particle coordinates into a camera basis and retain two axes for orthographic projection. Equal world lengths parallel to the image plane have equal screen lengths at any depth. The camera fits the projected bounds each frame. As the pins and free particles separate, the ruler changes and the sheet appears smaller. Read center Y for physical height.
+Rotate the particle coordinates into a camera basis and retain two axes for orthographic projection. Equal world lengths parallel to the image plane have equal screen lengths at any depth. The fixed view uses the initial cloth and ground grid for its bounds. For a fixed window and camera, a vertical drop d moves the screen point down by scale times d times cos(pitch). The original automatic framing changed both scale and center as particles fell, making the pins appear to rise.
+
+Fit view takes a snapshot of current bounds. Auto-fit updates them continuously and can shrink the sheet. Turning it off freezes that framing. Reset returns the bounds to the initial scene. The XYZ compass rotates with the camera. Ground grid marks the configured floor height and Ghost mesh draws the rest geometry. Both share the live projection.
+
+Desktop checks at frames 0, 15, 30, 60 and 300 found identical pin, ghost and grid screen coordinates in fixed mode. The free particles leave the viewport during unconstrained fall. Read center Y for physical height.
 
 The shaded layer sorts faces by mean depth and shades both sides using the absolute normal-light dot product. This approximate ordering can fail on intersecting triangles. Particles and links draw over the surface for inspection. The velocity overlay samples every fourth vertex and shows the projected vertical displacement at current speed over 0.1 s. Only vertical forces are exposed.
 

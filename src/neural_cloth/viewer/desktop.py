@@ -15,19 +15,34 @@ BG, PANEL, TEXT, MUTED = "#101822", "#192634", "#eff6fa", "#acc0d2"
 MINT, GOLD = "#6ae5c1", "#ffc26a"
 
 
-def project(points, width, height, yaw, pitch, zoom, pan):
-    """Rotate into an orthographic camera, then fit the projected bounds."""
-    basis = np.array([[cos(yaw), 0, -sin(yaw)],
+def camera_basis(yaw, pitch):
+    return np.array([[cos(yaw), 0, -sin(yaw)],
                       [sin(yaw)*sin(pitch), -cos(pitch), cos(yaw)*sin(pitch)],
                       [sin(yaw)*cos(pitch), sin(pitch), cos(yaw)*cos(pitch)]])
+
+
+def project(points, width, height, yaw, pitch, zoom, pan, bounds=None):
+    """Fit a separate reference volume so moving points cannot shift a fixed view."""
+    basis = camera_basis(yaw, pitch)
     view = points @ basis.T
+    frame = view[:, :2] if bounds is None else bounds @ basis[:2].T
     xy = view[:, :2]
     scale = zoom * min(np.maximum([width-100, height-110], 1) /
-                       np.maximum(np.ptp(xy, axis=0), 1e-9))
-    xy -= (xy.min(axis=0) + xy.max(axis=0)) / 2
+                       np.maximum(np.ptp(frame, axis=0), 1e-9))
+    xy -= (frame.min(axis=0) + frame.max(axis=0)) / 2
     xy *= scale
     xy += np.array([width/2, height/2]) + pan
     return xy, view[:, 2], scale
+
+
+def ground_grid(config):
+    radius = .75 * config.side_length
+    y = config.floor_y
+    lines = []
+    for t in np.linspace(-radius, radius, 13):
+        lines.extend([((-radius, y, t), (radius, y, t)),
+                      ((t, y, -radius), (t, y, radius))])
+    return np.array(lines).reshape(-1, 3)
 
 
 class Playback:
@@ -62,6 +77,22 @@ class Viewer:
         side.pack(side="right", fill="y")
         bar = tk.Frame(root, bg=BG, padx=18, pady=12)
         bar.pack(side="bottom", fill="x")
+        self.grid = ground_grid(config)
+        self.home = np.vstack((self.sim.mesh.rest_positions, self.grid))
+        self.bounds = self.home
+        self.auto = tk.BooleanVar(value=False)
+        self.ground = tk.BooleanVar(value=True)
+        self.ghost = tk.BooleanVar(value=False)
+        tools = tk.Frame(root, bg=BG, padx=12, pady=4)
+        tools.pack(side="top", fill="x")
+        for title, var, command in [("Auto-fit", self.auto, self.change_camera),
+                                    ("Ground grid", self.ground, self.draw),
+                                    ("Ghost mesh", self.ghost, self.draw)]:
+            tk.Checkbutton(tools, text=title, variable=var, command=command,
+                           bg=BG, fg=TEXT, selectcolor=PANEL, activebackground=BG,
+                           activeforeground=TEXT, highlightthickness=0).pack(side="left", padx=5)
+        self.mode = tk.Label(tools, bg=BG, fg=MINT)
+        self.mode.pack(side="right")
         self.canvas = tk.Canvas(root, bg=BG, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
         self.yaw, self.pitch, self.zoom, self.pan = -.42, .58, 1., np.zeros(2)
@@ -109,7 +140,7 @@ class Viewer:
                            bg=PANEL, fg=color, activebackground=PANEL, activeforeground=TEXT,
                            selectcolor=BG, highlightthickness=0).pack(anchor="w")
         label("Gold dots = stationary pins", GOLD)
-        label("No constraint forces or floor.\nCamera fits all particles.", MUTED)
+        label("Grid is a visual guide.\nNo constraints or collisions.", MUTED)
         self.stats = label("", TEXT)
         self.play = button(bar, "Play", self.toggle, True)
         button(bar, "Step", self.step)
@@ -152,19 +183,27 @@ class Viewer:
         self.zoom = np.clip(self.zoom * 1.12**np.sign(e.delta), .15, 10)
         self.draw()
 
+    def change_camera(self):
+        # Freeze the current framing when the user turns tracking off.
+        if not self.auto.get():
+            self.bounds = np.vstack((self.home, self.sim.state.positions))
+        self.draw()
+
     def fit(self):
+        self.bounds = np.vstack((self.home, self.sim.state.positions))
         self.yaw, self.pitch, self.zoom, self.pan = -.42, .58, 1., np.zeros(2)
         self.draw()
 
     def toggle(self):
         if self.sim.frame == self.sim.config.frames:
-            self.sim.reset()
+            self.reset()
         self.sim.running = not self.sim.running
         self.clock = None
         self.draw()
 
     def reset(self):
         self.sim.reset()
+        self.bounds = self.home
         self.draw()
 
     def step(self):
@@ -191,7 +230,21 @@ class Viewer:
         w, h = c.winfo_width(), c.winfo_height()
         c.delete("all")
         p, mesh = sim.state.positions, sim.mesh
-        xy, depth, scale = project(p, w, h, self.yaw, self.pitch, self.zoom, self.pan)
+        bounds = np.vstack((self.home, p)) if self.auto.get() else self.bounds
+        points = np.vstack((p, mesh.rest_positions, self.grid))
+        screen, depth, scale = project(points, w, h, self.yaw, self.pitch,
+                                       self.zoom, self.pan, bounds)
+        xy, rest, grid = np.split(screen, [len(p), 2*len(p)])
+        self.mode.config(text="AUTO-FIT" if self.auto.get() else "FIXED CAMERA")
+        if self.ground.get():
+            for k, line in enumerate(grid.reshape(-1, 2, 2)):
+                color = "#4a647d" if k in (12, 13) else "#293e50"
+                c.create_line(*line.ravel(), fill=color, tags="ground")
+        if self.ghost.get():
+            n = sim.config.grid_size
+            rows = rest.reshape(n, n, 2)
+            for line in list(rows) + list(rows.transpose(1, 0, 2)):
+                c.create_line(*line.ravel(), fill="#7c91aa", dash=(3, 5), tags="ghost")
         if self.layers["surface"].get():
             faces = mesh.triangles
             a, b, d = p[faces].transpose(1, 0, 2)
@@ -215,7 +268,16 @@ class Viewer:
             for x, y in xy:
                 c.create_oval(x-2, y-2, x+2, y+2, fill=MINT, outline="")
         for x, y in xy[mesh.pins]:
-            c.create_oval(x-6, y-6, x+6, y+6, fill=GOLD, outline=BG)
+            c.create_oval(x-6, y-6, x+6, y+6, fill=GOLD, outline=BG, tags="pin")
+        # Screen-space compass follows camera rotation only.
+        origin = np.array([w-65, h-68])
+        for name, color, direction in zip("XYZ", ("#ff9086", MINT, "#83bfff"),
+                                           camera_basis(self.yaw, self.pitch)[:2].T):
+            c.create_line(*origin, *(origin + 32*direction), fill=color, width=2, arrow="last")
+            c.create_text(*(origin + 44*direction), text=name, fill=color)
+        free = xy[sim.state.inv_masses > 0]
+        if not np.any((free >= 0).all(axis=1) & (free <= [w, h]).all(axis=1)):
+            c.create_text(w/2, h-55, fill=GOLD, text="Free particles off screen. Use Fit view or Auto-fit.")
         c.create_text(18, 18, anchor="nw", fill=TEXT,
                       text=f"{len(p)} particles    /    {len(mesh.triangles)} faces    /    {len(mesh.pins)} pins")
         c.create_text(18, h-18, anchor="sw", fill=MUTED,

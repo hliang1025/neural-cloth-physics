@@ -12,7 +12,7 @@ From the repository root in PowerShell with the environment below installed, run
 & "$HOME\.venvs\neural-cloth-physics\Scripts\python.exe" .\scripts\viewer.py
 ~~~
 
-Requires Python with Tk support. Play starts at quarter speed. Uncheck 0.25x for full speed. Step advances one recorded frame. Reset restores the sheet and keeps your sliders. Drag to orbit, right-drag to pan, scroll to zoom and use Fit view to restore the camera.
+Requires Python with Tk support. Play starts at quarter speed. Uncheck 0.25x for full speed. Step advances one recorded frame. Reset restores the sheet and keeps your sliders. Drag to orbit, right-drag to pan, scroll to zoom and use Fit view to frame the current scene once. The default fixed camera keeps both pins still. Enable Auto-fit to follow the whole fall, or Ghost mesh to compare with the initial positions. The ground grid and XYZ compass are visual guides.
 
 Gold pins stay fixed while free particles fall through y = 0. Edges and faces are visual guides only. See the [viewer notebook](engineering_notebook/01-03b-viewer.md) for experiments and limitations.
 
