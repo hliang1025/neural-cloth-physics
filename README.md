@@ -2,7 +2,7 @@
 
 Can a learned model keep cloth motion plausible after hundreds of steps on its own? This project will compare a fixed-mesh MLP and a message-passing GNN against an Extended Position-Based Dynamics (XPBD) cloth simulator.
 
-**Status** | Phase 1.2 complete. The pinned rest mesh and constraint graph are tested. See the [engineering notebook](engineering_notebook/README.md). Start with the [Phase 1 implementation plan](plan/phase-01-xpbd.md). The solver, datasets, weights and benchmarks are still to come.
+**Status** | Phase 1.3 complete. The free-motion predictor is tested. XPBD projection and floor contact are pending. See the [engineering notebook](engineering_notebook/README.md). Start with the [Phase 1 implementation plan](plan/phase-01-xpbd.md). The solver, datasets, weights and benchmarks are still to come.
 
 ## Experiment
 
@@ -55,6 +55,12 @@ from neural_cloth.physics.mesh import initialize_cloth
 
 mesh, state = initialize_cloth(SimulationConfig.load('configs/phase01.toml'))
 print(mesh.triangles.shape, mesh.pins)  # (512, 3) [ 0 16]
+~~~
+
+Run the [free-fall comparison](engineering_notebook/01-03-integration.md) from the repository root with the environment active.
+
+~~~powershell
+python scripts/check_free_fall.py
 ~~~
 
 ## GitHub savepoints

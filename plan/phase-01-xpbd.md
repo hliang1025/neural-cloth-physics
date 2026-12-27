@@ -11,7 +11,8 @@ Record 300 frames of motion at 60 Hz plus the initial state. Start with four sub
 ## Implementation order
 
 - [x] **Mesh** - Build row-major positions, triangle indices, inverse masses and unique undirected edges. Use nearest grid neighbors for stretch, both cell diagonals for shear and two-hop axial distances for approximate bending. This proxy penalizes folding through chord shortening and does not measure dihedral angles.
-- [ ] **Solver** - For each substep h, apply gravity, exponential velocity damping and position prediction. Reset one multiplier per constraint at the start of each substep and retain it across sweeps. For distance residual C = length - rest length use the update below. Skip degenerate directions safely and keep pin inverse masses zero.
+- [x] **Predictor** - Advance free particles with gravity, external force, exponential damping and semi-implicit Euler. Keep pins stationary.
+- [ ] **Solver** - Save positions before prediction. Reset one multiplier per constraint at the start of each substep and retain it across sweeps. For distance residual C = length - rest length use the update below. Skip degenerate directions safely and keep pin inverse masses zero.
 
       alpha = compliance / h**2
       delta_lambda = (-C - alpha * lambda_old) / (w_i + w_j + alpha)
@@ -26,7 +27,8 @@ Record 300 frames of motion at 60 Hz plus the initial state. Start with four sub
 ## Acceptance checks
 
 - [x] Verify 289 vertices, 512 triangles, 544 stretch edges, 512 shear edges and 510 bend edges. Check uniqueness and positive rest lengths.
-- [ ] With gravity disabled the resting mesh stays within 1e-9 m of its initial state. An isolated free particle matches semi-implicit Euler with damping disabled.
+- [x] The unconstrained predictor preserves rest without gravity. An isolated free particle matches semi-implicit Euler with damping disabled.
+- [ ] With projection enabled and gravity disabled the resting mesh stays within 1e-9 m of its initial state.
 - [ ] A stretched two-particle system matches the analytical single XPBD update. A folded three-particle chain reduces its bend residual.
 - [ ] Across the baseline run all states remain finite, pin drift and penetration stay below 1e-9 m and at least one free vertex reaches the floor. Target peak stretch strain below 5%. Investigate failures with a sweep-count comparison before revising the target.
 - [ ] Repeat on the same machine with identical settings and compare state arrays to 1e-10 absolute tolerance. Reload the archive and reproduce the residuals without rerunning the solver.
