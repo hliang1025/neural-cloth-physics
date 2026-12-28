@@ -1,0 +1,74 @@
+"""XPBD distance projection with deterministic, vertex-disjoint edge batches."""
+
+import numpy as np
+
+from .config import SimulationConfig
+from .integrator import predict_substep
+from .mesh import ClothMesh, EdgeGroup
+from .state import ParticleState
+
+
+def edge_batches(edges: EdgeGroup):
+    """Greedily color edges so each particle occurs at most once per batch."""
+    used, groups = [], []
+    for k, (i, j) in enumerate(edges.pairs):
+        for vertices, group in zip(used, groups):
+            if i not in vertices and j not in vertices:
+                break
+        else:
+            vertices, group = set(), []
+            used.append(vertices)
+            groups.append(group)
+        vertices.update((i, j))
+        group.append(k)
+    return [EdgeGroup(edges.pairs[g], edges.rest_lengths[g]) for g in groups]
+
+
+def max_strain(positions, edges):
+    i, j = edges.pairs.T
+    lengths = np.linalg.norm(positions[i] - positions[j], axis=1)
+    return np.max(np.abs(lengths / edges.rest_lengths - 1), initial=0.)
+
+
+def project_batch(state, edges, alpha, multipliers):
+    """One Gauss-Seidel color. Alpha is compliance divided by h squared."""
+    i, j = edges.pairs.T
+    p, w = state.positions, state.inv_masses
+    delta = p[i] - p[j]
+    length = np.sqrt(np.einsum("ij,ij->i", delta, delta))
+    wi, wj = w[i], w[j]
+    denom = wi + wj + alpha
+    valid = (length > 1e-12) & (wi + wj > 0)
+    change = np.divide(edges.rest_lengths - length - alpha * multipliers,
+                       denom, out=np.zeros_like(length), where=valid)
+    multipliers += change
+    correction = delta * (change / np.maximum(length, 1e-12))[:, None]
+    p[i] += wi[:, None] * correction
+    p[j] -= wj[:, None] * correction
+
+
+class XPBDSolver:
+    def __init__(self, mesh: ClothMesh):
+        self.stretch = edge_batches(mesh.stretch)
+        self.shear = edge_batches(mesh.shear)
+
+    def substep(self, state: ParticleState, config: SimulationConfig, forces=None,
+                *, stretch=True, shear=True):
+        if not stretch and not shear:
+            predict_substep(state, config, forces)
+            return
+        before = state.positions.copy()
+        predict_substep(state, config, forces)
+        # Multipliers live for exactly one substep, across all sweeps.
+        batches = []
+        for active, edges, compliance in (
+            (stretch, self.stretch, config.stretch_compliance),
+            (shear, self.shear, config.shear_compliance),
+        ):
+            if active:
+                alpha = compliance / config.dt**2
+                batches.extend((e, alpha, np.zeros_like(e.rest_lengths)) for e in edges)
+        for _ in range(config.iterations):
+            for batch, alpha, multipliers in batches:
+                project_batch(state, batch, alpha, multipliers)
+        state.velocities[:] = (state.positions - before) / config.dt

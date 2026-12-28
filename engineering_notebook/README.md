@@ -1,6 +1,6 @@
 # Engineering notebook
 
-[1.1 - Baseline and units](01-01-baseline.md) | [1.2 - Cloth mesh](01-02-mesh.md) | [1.3 - Particle dynamics](01-03-integration.md) | [1.3b - Viewer](01-03b-viewer.md)
+[1.1 - Baseline and units](01-01-baseline.md) | [1.2 - Cloth mesh](01-02-mesh.md) | [1.3 - Particle dynamics](01-03-integration.md) | [1.3b - Viewer](01-03b-viewer.md) | [1.4 - XPBD](01-04-xpbd.md)
 
 Each entry records a design question, the chosen model, checks and limitations. Update the index and evidence with each implementation milestone.
 
@@ -17,6 +17,8 @@ Each entry records a design question, the chosen model, checks and limitations. 
 | Physics | Newton's second law, semi-implicit Euler, exponential damping | [Predictor](01-03-integration.md#force-and-velocity-update) | Implemented |
 | Physics | First-order timestep convergence | [Free fall](01-03-integration.md#free-fall-convergence) | Measured |
 | ML | Timestep bias in trajectory targets | [Learning implications](01-03-integration.md#evidence-and-implications) | Documented |
-| Physics | XPBD compliance and contact | [Solver plan](../plan/phase-01-xpbd.md) | Planned |
+| Physics | XPBD multipliers, compliance and velocity reconstruction | [Projection](01-04-xpbd.md#constraint-projection) | Implemented |
+| Geometry | Edge coloring and grouped Gauss-Seidel updates | [Ordering](01-04-xpbd.md#ordering-and-feedback) | Implemented |
+| Physics | Contact | [Solver plan](../plan/phase-01-xpbd.md) | Planned |
 | ML | Node and edge features, bidirectional message passing | [Learning implications](01-02-mesh.md#learning-implications) | Planned |
 | ML | Trajectory splitting, velocity residual prediction, autoregressive drift | [Experiment](../README.md#experiment) | Planned |

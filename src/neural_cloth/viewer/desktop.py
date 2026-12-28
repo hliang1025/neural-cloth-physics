@@ -1,4 +1,4 @@
-"""Desktop inspector for the unconstrained predictor."""
+"""Desktop inspector for the XPBD stretch and shear solver."""
 
 from dataclasses import replace
 from math import cos, sin, floor, log10
@@ -7,7 +7,7 @@ import tkinter as tk
 
 import numpy as np
 
-from neural_cloth.physics.integrator import predict_substep
+from neural_cloth.physics.solver import XPBDSolver, max_strain
 from neural_cloth.physics.mesh import initialize_cloth
 
 
@@ -48,17 +48,24 @@ def ground_grid(config):
 class Playback:
     def __init__(self, config):
         self.config = config
+        self.stretch = self.shear = True
         self.reset()
 
     def reset(self):
         self.mesh, self.state = initialize_cloth(self.config)
+        self.solver = XPBDSolver(self.mesh)
+        self.peaks = np.zeros(2)
         self.frame = 0
         self.running = False
 
     def advance(self):
         if self.frame < self.config.frames:
             for _ in range(self.config.substeps):
-                predict_substep(self.state, self.config)
+                self.solver.substep(self.state, self.config, stretch=self.stretch, shear=self.shear)
+            self.peaks = np.maximum(self.peaks, [
+                max_strain(self.state.positions, group)
+                for group in (self.mesh.stretch, self.mesh.shear)
+            ])
             self.frame += 1
         if self.frame >= self.config.frames:
             self.running = False
@@ -93,6 +100,32 @@ class Viewer:
                            activeforeground=TEXT, highlightthickness=0).pack(side="left", padx=5)
         self.mode = tk.Label(tools, bg=BG, fg=MINT)
         self.mode.pack(side="right")
+        controls = tk.Frame(root, bg=PANEL, padx=8, pady=4)
+        controls.pack(side="top", fill="x")
+        self.enabled = {}
+        self.compliance = {}
+        for group in ("stretch", "shear"):
+            active = tk.BooleanVar(value=True)
+            self.enabled[group] = active
+            tk.Checkbutton(controls, text=group.title(), variable=active, bg=PANEL,
+                           fg=MINT, selectcolor=BG, activebackground=PANEL,
+                           activeforeground=TEXT, command=self.reset).pack(side="left")
+            value = tk.StringVar(value=f"{getattr(config, group + '_compliance'):.0e}")
+            self.compliance[group] = value
+            menu = tk.OptionMenu(controls, value, "0", "1e-06", "1e-05", "1e-04",
+                                 "1e-03", "1e-02", command=lambda _: self.reset())
+            menu.config(width=6, bg=BG, fg=TEXT, highlightthickness=0, relief="flat")
+            menu.pack(side="left", padx=(0, 8))
+        tk.Label(controls, text="Sweeps", bg=PANEL, fg=TEXT).pack(side="left")
+        self.sweeps = tk.IntVar(value=config.iterations)
+        menu = tk.OptionMenu(controls, self.sweeps, 1, 2, 4, 8, 12, 16, 24,
+                             command=lambda _: self.reset())
+        menu.config(width=3, bg=BG, fg=TEXT, highlightthickness=0, relief="flat")
+        menu.pack(side="left")
+        tk.Label(controls, text="m/N   |   Resets on change",
+                 bg=PANEL, fg=MUTED).pack(side="right")
+        self.strain = tk.Label(root, bg=BG, fg=GOLD, pady=3)
+        self.strain.pack(side="top")
         self.canvas = tk.Canvas(root, bg=BG, highlightthickness=0)
         self.canvas.pack(fill="both", expand=True)
         self.yaw, self.pitch, self.zoom, self.pan = -.42, .58, 1., np.zeros(2)
@@ -112,7 +145,7 @@ class Viewer:
             item.pack(side="left", padx=(0, 7))
             return item
 
-        label("PHASE  1.3b     /     FREE FALL", MINT)
+        label("PHASE  1.4     /     XPBD", MINT)
         label("Motion inspector", TEXT, 16)
         label("Forces", TEXT, 12)
         self.sliders = {}
@@ -140,7 +173,7 @@ class Viewer:
                            bg=PANEL, fg=color, activebackground=PANEL, activeforeground=TEXT,
                            selectcolor=BG, highlightthickness=0).pack(anchor="w")
         label("Gold dots = stationary pins", GOLD)
-        label("Grid is a visual guide.\nNo constraints or collisions.", MUTED)
+        label("Grid is a visual guide.\nNo bending or collisions.", MUTED)
         self.stats = label("", TEXT)
         self.play = button(bar, "Play", self.toggle, True)
         button(bar, "Step", self.step)
@@ -212,7 +245,13 @@ class Viewer:
         self.draw()
 
     def advance(self):
-        self.sim.config = replace(self.sim.config, **{k: v.get() for k, v in self.sliders.items()})
+        self.sim.stretch = self.enabled["stretch"].get()
+        self.sim.shear = self.enabled["shear"].get()
+        self.sim.config = replace(
+            self.sim.config, iterations=self.sweeps.get(),
+            stretch_compliance=float(self.compliance["stretch"].get()),
+            shear_compliance=float(self.compliance["shear"].get()),
+            **{k: v.get() for k, v in self.sliders.items()})
         self.sim.advance()
 
     def tick(self):
@@ -258,12 +297,10 @@ class Viewer:
                 for line in xy[getattr(mesh, name).pairs]:
                     c.create_line(*line.ravel(), fill=color)
         if self.layers["velocity"].get():
-            # The current force controls yield identical velocities on free points.
-            for i in range(0, len(p), 4):
-                x, y = xy[i]
-                dy = -.1 * sim.state.velocities[i, 1] * scale * cos(self.pitch)
-                if abs(dy) > 1:
-                    c.create_line(x, y, x, y+dy, fill=GOLD, arrow="last")
+            arrows = .1 * scale * (sim.state.velocities @ camera_basis(self.yaw, self.pitch)[:2].T)
+            for start, offset in zip(xy[::4], arrows[::4]):
+                if offset @ offset > 1:
+                    c.create_line(*start, *(start + offset), fill=GOLD, arrow="last")
         if self.layers["particles"].get():
             for x, y in xy:
                 c.create_oval(x-2, y-2, x+2, y+2, fill=MINT, outline="")
@@ -288,6 +325,8 @@ class Viewer:
         c.create_line(w-22-size*scale, 34, w-22, 34, fill=MUTED, width=2)
         c.create_text(w-22, 20, anchor="e", fill=MUTED, text=f"{size:g} m")
         self.play.config(text="Pause" if sim.running else "Replay" if sim.frame == sim.config.frames else "Play")
+        self.strain.config(text=f"Peak strain since reset     Stretch {sim.peaks[0]:.2%}     "
+                                f"Diagonals {sim.peaks[1]:.2%}")
         self.time.config(text=f"Frame {sim.frame} / {sim.config.frames}     {sim.frame/sim.config.fps:.3f} s")
         fps = f"{self.fps:.0f} FPS" if sim.running else "Paused"
         i = len(p)//2

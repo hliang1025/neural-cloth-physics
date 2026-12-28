@@ -2,6 +2,8 @@
 
 [Viewer](../src/neural_cloth/viewer/desktop.py) | [Launch instructions](../README.md#run-the-motion-inspector)
 
+For these historical experiments in Phase 1.4, turn off both physical constraints above the viewport. Velocity arrows now include all three projected components.
+
 **Question.** Can we distinguish motion caused by gravity from apparent motion caused by the camera or topology?
 
 ## Camera and layers

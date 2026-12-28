@@ -9,7 +9,8 @@ damping = 0.5
 fps = 60
 frames = 300
 substeps = 4
-iterations = 8
+# Phase 1.4: 12 sweeps kept sampled peak stretch below 5%.
+iterations = 12
 stretch_compliance = 1e-6
 shear_compliance = 1e-5
 bend_compliance = 1e-3
