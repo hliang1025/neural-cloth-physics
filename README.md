@@ -38,6 +38,8 @@ For Phase 1.4 comparisons, disable Bend. Try 1 versus 12 sweeps, then disable sh
 | 4 | GNN with mesh edge features and message passing |
 | 5 | Autoregressive benchmarks, synchronized viewer and research report |
 
+See [future research](plan/future-improvements.md) and the [Jupyter training workflow](notebooks/README.md).
+
 ## Working tree
 
 | Path | Purpose |

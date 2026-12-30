@@ -22,3 +22,5 @@ outputs/creative/raw/
 *.blg
 outputs/intermediate/
 scratch/
+
+.ipynb_checkpoints/

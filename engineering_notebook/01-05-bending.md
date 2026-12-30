@@ -42,3 +42,5 @@ In the viewer, use the top Bend switch for physics and the sidebar Bend links fo
 ## Learning implications
 
 Two-hop edges give a message-passing model direct access to chord deformation. Include the edge family and compliance in the inputs. Compare against a model with only adjacent edges at the same mesh resolution. Evaluate turn separately from length error to avoid rewarding a model solely for keeping chords close to rest.
+
+See the [proposed dihedral-angle bending experiment](../plan/future-improvements.md#dihedral-angle-bending).
