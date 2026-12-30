@@ -2,7 +2,7 @@
 
 Can a learned model keep cloth motion plausible after hundreds of steps on its own? This project will compare a fixed-mesh MLP and a message-passing GNN against an Extended Position-Based Dynamics (XPBD) cloth simulator.
 
-**Status** | Phase 1.4 complete. The desktop viewer runs XPBD stretch and shear. Bending and floor contact are pending. See the [engineering notebook](engineering_notebook/README.md). Start with the [Phase 1 implementation plan](plan/phase-01-xpbd.md). The full reference solver, datasets, weights and benchmarks are still to come.
+**Status** | Phase 1.5 complete. The desktop viewer runs XPBD stretch, shear and distance-based bending. Floor contact is pending. See the [engineering notebook](engineering_notebook/README.md). Start with the [Phase 1 implementation plan](plan/phase-01-xpbd.md). The full reference solver, datasets, weights and benchmarks are still to come.
 
 ## Run the motion inspector
 
@@ -14,9 +14,11 @@ From the repository root in PowerShell with the environment below installed, run
 
 Requires Python with Tk support. Play starts at quarter speed. Uncheck 0.25x for full speed. Step advances one recorded frame. Reset restores the sheet and keeps your sliders. Drag to orbit, right-drag to pan, scroll to zoom and use Fit view to frame the current scene once. The default fixed camera keeps both pins still. Enable Auto-fit to follow the whole fall, or Ghost mesh to compare with the initial positions. The ground grid and XYZ compass are visual guides.
 
-The top **Stretch** and **Shear** switches enable physical constraints. Their menus select compliance in m/N. Larger values allow more deformation. Changes to these controls or **Sweeps** reset playback. Sidebar overlays change only the drawing. Disable both physical constraints to reproduce the [free-fall viewer](engineering_notebook/01-03b-viewer.md).
+The top **Stretch**, **Shear** and **Bend** switches enable physical constraints. Their menus select compliance in m/N. Larger values allow more deformation. Changes to these controls or **Sweeps** reset playback. Sidebar overlays change only the drawing. Disable all three physical constraints to reproduce the [free-fall viewer](engineering_notebook/01-03b-viewer.md).
 
-Try 1 versus 12 sweeps, then disable shear alone at 12 sweeps. Compare peak strains after 300 frames. Run **python scripts/check_xpbd.py** for the [six measured cases](engineering_notebook/01-04-xpbd.md).
+Compare **Bend** on and off over 300 frames. Sidebar **Bend links** only draws the chords. Run **python scripts/check_bending.py** for the [four bending trials](engineering_notebook/01-05-bending.md).
+
+For Phase 1.4 comparisons, disable Bend. Try 1 versus 12 sweeps, then disable shear alone at 12 sweeps. Compare peak strains after 300 frames. Run **python scripts/check_xpbd.py** for the [six measured cases](engineering_notebook/01-04-xpbd.md).
 
 ## Experiment
 

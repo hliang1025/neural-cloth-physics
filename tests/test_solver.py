@@ -38,7 +38,7 @@ def test_degenerate_pair_and_fixed_pair():
 
 def test_coloring_preserves_edges():
     mesh, _ = initialize_cloth(BASE)
-    for group in (mesh.stretch, mesh.shear):
+    for group in (mesh.stretch, mesh.shear, mesh.bend):
         batches = edge_batches(group)
         for batch in batches:
             assert len(np.unique(batch.pairs)) == batch.pairs.size

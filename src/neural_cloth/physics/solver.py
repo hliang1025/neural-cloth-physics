@@ -30,6 +30,22 @@ def max_strain(positions, edges):
     return np.max(np.abs(lengths / edges.rest_lengths - 1), initial=0.)
 
 
+def rms_turn_degrees(positions, bend):
+    """RMS change of direction along two-hop row/column chains, zero when flat."""
+    if not len(bend.pairs):
+        return 0.
+    i, k = bend.pairs.T
+    j = (i + k) // 2  # Row-major grid with an axial midpoint.
+    left, right = positions[j] - positions[i], positions[k] - positions[j]
+    cross = np.linalg.norm(np.cross(left, right), axis=1)
+    dot = np.einsum("ij,ij->i", left, right)
+    valid = (cross > 0) | (dot != 0)
+    if not valid.any():
+        return np.nan
+    angles = np.arctan2(cross[valid], dot[valid])
+    return np.degrees(np.sqrt(np.mean(angles**2)))
+
+
 def project_batch(state, edges, alpha, multipliers):
     """One Gauss-Seidel color. Alpha is compliance divided by h squared."""
     i, j = edges.pairs.T
@@ -51,10 +67,11 @@ class XPBDSolver:
     def __init__(self, mesh: ClothMesh):
         self.stretch = edge_batches(mesh.stretch)
         self.shear = edge_batches(mesh.shear)
+        self.bend = edge_batches(mesh.bend)
 
     def substep(self, state: ParticleState, config: SimulationConfig, forces=None,
-                *, stretch=True, shear=True):
-        if not stretch and not shear:
+                *, stretch=True, shear=True, bend=True):
+        if not stretch and not shear and not bend:
             predict_substep(state, config, forces)
             return
         before = state.positions.copy()
@@ -64,6 +81,7 @@ class XPBDSolver:
         for active, edges, compliance in (
             (stretch, self.stretch, config.stretch_compliance),
             (shear, self.shear, config.shear_compliance),
+            (bend, self.bend, config.bend_compliance),
         ):
             if active:
                 alpha = compliance / config.dt**2

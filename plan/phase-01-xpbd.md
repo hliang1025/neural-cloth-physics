@@ -21,6 +21,7 @@ Record 300 frames of motion at 60 Hz plus the initial state. Start with four sub
       x_j -= w_j * delta_lambda * n
 
   Here n points from j to i. Accumulate the multiplier after each update. Use a deterministic constraint order.
+- [x] **Bending** - Project axial two-hop distances after shear and compare chord error with RMS turning angle.
 - [ ] **Contact** - Project free vertices above the floor after each sweep. Reconstruct velocity from corrected displacement over h. Remove inward normal velocity at contact and restore exact pinned states.
 - [ ] **Recording** - Save data/trajectories/phase01.npz with positions and velocities [301,289,3], time [301], triangles, edge groups, rest lengths, inverse masses and gravity. Save adjacent JSON with schema version, seed, resolved settings, software versions and Git revision.
 - [ ] **Diagnostics** - Export per-frame max and RMS relative length error by group, maximum penetration, pin drift and solver milliseconds to outputs/benchmarks/phase01.csv. Exclude file I/O and rendering. Plot the first, middle and final states with identical camera and axis limits.
@@ -31,7 +32,7 @@ Record 300 frames of motion at 60 Hz plus the initial state. Start with four sub
 - [x] The unconstrained predictor preserves rest without gravity. An isolated free particle matches semi-implicit Euler with damping disabled.
 - [x] With projection enabled and gravity disabled the resting mesh stays within 1e-9 m of its initial state.
 - [x] A stretched two-particle system matches the analytical single XPBD update.
-- [ ] A folded three-particle chain reduces its bend residual.
+- [x] A folded three-particle chain reduces its bend residual.
 - [ ] Across the baseline run all states remain finite, pin drift and penetration stay below 1e-9 m and at least one free vertex reaches the floor. Target peak stretch strain below 5%. Investigate failures with a sweep-count comparison before revising the target.
 - [ ] Repeat on the same machine with identical settings and compare state arrays to 1e-10 absolute tolerance. Reload the archive and reproduce the residuals without rerunning the solver.
 
