@@ -15,7 +15,7 @@ BASE = SimulationConfig.load(Path(__file__).resolve().parents[1] / "configs/phas
 
 def test_step_and_reset():
     sim = Playback(replace(BASE, damping=0.0))
-    sim.stretch = sim.shear = sim.bend = False
+    sim.stretch = sim.shear = sim.bend = sim.floor = False
     for _ in range(15):
         sim.advance()
     assert sim.state.positions[144, 1] == pytest.approx(0.388328125)
@@ -39,7 +39,7 @@ def test_stop_at_frame_limit():
 
 def test_camera_fit_zoom_and_pan():
     sim = Playback(BASE)
-    sim.stretch = sim.shear = sim.bend = False
+    sim.stretch = sim.shear = sim.bend = sim.floor = False
     for _ in range(BASE.frames):
         sim.advance()
     points = sim.state.positions
@@ -52,7 +52,7 @@ def test_camera_fit_zoom_and_pan():
 
 def test_fixed_camera_separates_world_motion_from_framing():
     sim = Playback(BASE)
-    sim.stretch = sim.shear = sim.bend = False
+    sim.stretch = sim.shear = sim.bend = sim.floor = False
     grid = ground_grid(BASE)
     assert np.all(grid[:, 1] == BASE.floor_y)
     home = np.vstack((sim.mesh.rest_positions, grid))

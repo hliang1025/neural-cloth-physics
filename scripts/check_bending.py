@@ -16,7 +16,7 @@ def measure(config, enabled):
     peaks = np.zeros(3)
     for _ in range(config.frames):
         for _ in range(config.substeps):
-            solver.substep(state, config, bend=enabled)
+            solver.substep(state, config, bend=enabled, floor=False)
         p = state.positions
         np.testing.assert_array_equal(p[mesh.pins], mesh.rest_positions[mesh.pins])
         peaks = np.maximum(peaks, [max_strain(p, mesh.stretch), max_strain(p, mesh.bend),

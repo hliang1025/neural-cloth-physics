@@ -16,7 +16,7 @@ def run(config, shear=True):
     stretch_peak = shear_peak = 0.
     for _ in range(config.frames):
         for _ in range(config.substeps):
-            solver.substep(state, config, shear=shear, bend=False)
+            solver.substep(state, config, shear=shear, bend=False, floor=False)
         assert np.isfinite(state.positions).all()
         np.testing.assert_array_equal(state.positions[mesh.pins], mesh.rest_positions[mesh.pins])
         stretch_peak = max(stretch_peak, max_strain(state.positions, mesh.stretch))

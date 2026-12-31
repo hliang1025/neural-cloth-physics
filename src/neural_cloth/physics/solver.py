@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from .collisions import Sphere, project_contacts, resolve_velocity
 from .config import SimulationConfig
 from .integrator import predict_substep
 from .mesh import ClothMesh, EdgeGroup
@@ -70,8 +71,12 @@ class XPBDSolver:
         self.bend = edge_batches(mesh.bend)
 
     def substep(self, state: ParticleState, config: SimulationConfig, forces=None,
-                *, stretch=True, shear=True, bend=True):
-        if not stretch and not shear and not bend:
+                *, stretch=True, shear=True, bend=True, floor=True, sphere: Sphere | None = None):
+        floor_y = config.floor_y if floor else None
+        if floor and sphere is not None and sphere.center[1] - sphere.radius <= floor_y:
+            raise ValueError("Leave a positive gap between sphere and floor")
+        contact = floor or sphere is not None
+        if not stretch and not shear and not bend and not contact:
             predict_substep(state, config, forces)
             return
         before = state.positions.copy()
@@ -86,7 +91,11 @@ class XPBDSolver:
             if active:
                 alpha = compliance / config.dt**2
                 batches.extend((e, alpha, np.zeros_like(e.rest_lengths)) for e in edges)
-        for _ in range(config.iterations):
+        for _ in range(config.iterations if batches else 1):
             for batch, alpha, multipliers in batches:
                 project_batch(state, batch, alpha, multipliers)
+            if contact:
+                project_contacts(state, floor_y, sphere)
         state.velocities[:] = (state.positions - before) / config.dt
+        if contact:
+            resolve_velocity(state, floor_y, sphere)

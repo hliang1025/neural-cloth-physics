@@ -25,7 +25,7 @@ def folded_chain(compliance, enabled):
     folded[2] = [0., 1., 0.]
     state = ParticleState(folded, np.zeros_like(rest), np.array([0., 1., 1.]))
     cfg = replace(BASE, gravity_y=0., bend_compliance=compliance)
-    XPBDSolver(mesh).substep(state, cfg, bend=enabled)
+    XPBDSolver(mesh).substep(state, cfg, bend=enabled, floor=False)
     np.testing.assert_array_equal(state.positions[0], rest[0])
     return max_strain(state.positions, BEND), rms_turn_degrees(state.positions, BEND)
 

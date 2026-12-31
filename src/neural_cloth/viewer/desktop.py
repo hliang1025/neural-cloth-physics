@@ -7,6 +7,7 @@ import tkinter as tk
 
 import numpy as np
 
+from neural_cloth.physics.collisions import contact_masks, demo_sphere
 from neural_cloth.physics.solver import XPBDSolver, max_strain, rms_turn_degrees
 from neural_cloth.physics.mesh import initialize_cloth
 
@@ -49,6 +50,7 @@ class Playback:
     def __init__(self, config):
         self.config = config
         self.stretch = self.shear = self.bend = True
+        self.floor, self.sphere = True, None
         self.reset()
 
     def reset(self):
@@ -62,7 +64,8 @@ class Playback:
         if self.frame < self.config.frames:
             for _ in range(self.config.substeps):
                 self.solver.substep(self.state, self.config, stretch=self.stretch,
-                                    shear=self.shear, bend=self.bend)
+                                    shear=self.shear, bend=self.bend,
+                                    floor=self.floor, sphere=self.sphere)
             p = self.state.positions
             self.peaks = np.maximum(self.peaks, [
                 max_strain(p, self.mesh.stretch), max_strain(p, self.mesh.shear),
@@ -126,6 +129,25 @@ class Viewer:
         menu.pack(side="left")
         tk.Label(controls, text="m/N",
                  bg=PANEL, fg=MUTED).pack(side="right")
+        contacts = tk.Frame(root, bg=BG, padx=8)
+        contacts.pack(side="top", fill="x")
+        self.floor = tk.BooleanVar(value=True)
+        self.ball = tk.BooleanVar(value=False)
+        self.radius = tk.StringVar(value="0.22")
+        for name, var in (("Floor", self.floor), ("Sphere", self.ball)):
+            tk.Checkbutton(contacts, text=name, variable=var, command=self.change_contacts,
+                           bg=BG, fg=TEXT, selectcolor=PANEL, activebackground=BG,
+                           activeforeground=TEXT, highlightthickness=0).pack(side="left")
+        tk.Label(contacts, text="Radius (m)", fg=MUTED, bg=BG).pack(side="left")
+        menu = tk.OptionMenu(contacts, self.radius, "0.15", "0.22", "0.30",
+                             command=lambda _: self.change_contacts())
+        menu.config(bg=PANEL, fg=TEXT, relief="flat", highlightthickness=0)
+        menu.pack(side="left")
+        self.counts = []
+        for color in ("#67caff", "#ff91ba"):
+            item = tk.Label(contacts, fg=color, bg=BG, padx=6)
+            item.pack(side="left")
+            self.counts.append(item)
         self.strain = tk.Label(root, bg=BG, fg=GOLD, pady=3)
         self.strain.pack(side="top")
         self.canvas = tk.Canvas(root, bg=BG, highlightthickness=0)
@@ -147,7 +169,7 @@ class Viewer:
             item.pack(side="left", padx=(0, 7))
             return item
 
-        label("PHASE  1.5     /     XPBD", MINT)
+        label("PHASE  1.6     /     XPBD", MINT)
         label("Motion inspector", TEXT, 16)
         label("Forces", TEXT, 12)
         self.sliders = {}
@@ -175,7 +197,7 @@ class Viewer:
                            bg=PANEL, fg=color, activebackground=PANEL, activeforeground=TEXT,
                            selectcolor=BG, highlightthickness=0).pack(anchor="w")
         label("Gold dots = stationary pins", GOLD)
-        label("Grid is a visual guide.\nNo collisions yet.", MUTED)
+        label("Blue = floor contact\nPink = sphere contact", MUTED)
         self.stats = label("", TEXT)
         self.play = button(bar, "Play", self.toggle, True)
         button(bar, "Step", self.step)
@@ -217,6 +239,12 @@ class Viewer:
     def wheel(self, e):
         self.zoom = np.clip(self.zoom * 1.12**np.sign(e.delta), .15, 10)
         self.draw()
+
+    def change_contacts(self):
+        self.sim.floor = self.floor.get()
+        self.sim.sphere = (demo_sphere(self.sim.config.floor_y, float(self.radius.get()))
+                           if self.ball.get() else None)
+        self.reset()
 
     def change_camera(self):
         # Freeze the current framing when the user turns tracking off.
@@ -283,6 +311,21 @@ class Viewer:
             for k, line in enumerate(grid.reshape(-1, 2, 2)):
                 color = "#4a647d" if k in (12, 13) else "#293e50"
                 c.create_line(*line.ravel(), fill=color, tags="ground")
+        if sim.sphere is not None:
+            # Wireframe great circles keep contact markers visible from either side.
+            ball = sim.sphere
+            center, _, _ = project(np.array([ball.center]), w, h, self.yaw, self.pitch,
+                                   self.zoom, self.pan, bounds)
+            x, y = center[0]
+            radius = ball.radius * scale
+            c.create_oval(x-radius, y-radius, x+radius, y+radius, outline="#d879a2",
+                          width=2, tags="sphere")
+            theta = np.linspace(0, 2*np.pi, 65)
+            circle = np.column_stack((np.cos(theta), np.sin(theta)))
+            axes = camera_basis(self.yaw, self.pitch)[:2].T
+            for pair in ([0, 1], [1, 2], [2, 0]):
+                ring = center + radius * (circle @ axes[pair])
+                c.create_line(*ring.ravel(), fill="#995879", tags="sphere")
         if self.ghost.get():
             n = sim.config.grid_size
             rows = rest.reshape(n, n, 2)
@@ -308,6 +351,12 @@ class Viewer:
         if self.layers["particles"].get():
             for x, y in xy:
                 c.create_oval(x-2, y-2, x+2, y+2, fill=MINT, outline="")
+        masks = contact_masks(sim.state, sim.config.floor_y if sim.floor else None, sim.sphere)
+        for mask, label, name, color in zip(masks, self.counts, ("Floor", "Sphere"),
+                                              ("#67caff", "#ff91ba")):
+            label.config(text=f"{name} contacts {mask.sum()}")
+            for x, y in xy[mask]:
+                c.create_oval(x-4, y-4, x+4, y+4, fill=color, outline=BG, tags="contact")
         for x, y in xy[mesh.pins]:
             c.create_oval(x-6, y-6, x+6, y+6, fill=GOLD, outline=BG, tags="pin")
         # Screen-space compass follows camera rotation only.

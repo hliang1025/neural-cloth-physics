@@ -2,7 +2,7 @@
 
 Can a learned model keep cloth motion plausible after hundreds of steps on its own? This project will compare a fixed-mesh MLP and a message-passing GNN against an Extended Position-Based Dynamics (XPBD) cloth simulator.
 
-**Status** | Phase 1.5 complete. The desktop viewer runs XPBD stretch, shear and distance-based bending. Floor contact is pending. See the [engineering notebook](engineering_notebook/README.md). Start with the [Phase 1 implementation plan](plan/phase-01-xpbd.md). The full reference solver, datasets, weights and benchmarks are still to come.
+**Status** | Phase 1.6 complete. The desktop viewer runs XPBD stretch, shear, bending and frictionless particle contact. See the [engineering notebook](engineering_notebook/README.md). Start with the [Phase 1 implementation plan](plan/phase-01-xpbd.md). The full reference solver, datasets, weights and benchmarks are still to come.
 
 ## Run the motion inspector
 
@@ -13,6 +13,10 @@ From the repository root in PowerShell with the environment below installed, run
 ~~~
 
 Requires Python with Tk support. Play starts at quarter speed. Uncheck 0.25x for full speed. Step advances one recorded frame. Reset restores the sheet and keeps your sliders. Drag to orbit, right-drag to pan, scroll to zoom and use Fit view to frame the current scene once. The default fixed camera keeps both pins still. Enable Auto-fit to follow the whole fall, or Ghost mesh to compare with the initial positions. The ground grid and XYZ compass are visual guides.
+
+**Floor** starts enabled. **Sphere** adds a static obstacle. Blue dots mark floor contact and pink dots mark sphere contact. Changing either switch or the sphere radius resets playback. The ground grid toggle changes only the drawing. Try the 0.22 m sphere with 4 then 8 substeps, resetting before each run. See the [contact measurements](engineering_notebook/01-06-contact.md) or run **python scripts/check_contacts.py**.
+
+For the earlier free-fall, stretch and bending comparisons below, disable both Floor and Sphere.
 
 The top **Stretch**, **Shear** and **Bend** switches enable physical constraints. Their menus select compliance in m/N. Larger values allow more deformation. Changes to these controls or **Sweeps** reset playback. Sidebar overlays change only the drawing. Disable all three physical constraints to reproduce the [free-fall viewer](engineering_notebook/01-03b-viewer.md).
 
